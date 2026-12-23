@@ -1,6 +1,6 @@
 // Neuro and circulation checks: offline service worker (PCR App Standards section 2)
-// Bump the version on EVERY change to index.html, e.g. neuro-checks-v10 -> neuro-checks-v2
-const CACHE = "neuro-checks-v10";
+// Bump the version on EVERY change to index.html, e.g. neuro-checks-v11 -> neuro-checks-v2
+const CACHE = "neuro-checks-v11";
 const CORE = ["./", "./index.html", "./JotFormCustomWidget.min.js"];
 
 self.addEventListener("install", e => {

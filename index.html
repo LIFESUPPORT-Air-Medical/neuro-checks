@@ -411,6 +411,7 @@ async function restore(v){if(!v)return;
   let meta=null;const U=window.JFCustomWidgetUtils;
   try{if(U&&typeof U.hasMetadata==="function"&&U.hasMetadata(v))meta=U.extractMetadata(v);}catch(e){}
   if(!meta){try{const o=typeof v==="string"?JSON.parse(v):v;if(o&&o.widget_metadata)meta=o.widget_metadata;else if(o&&o.type==="imagelinks")meta=o;}catch(e){}}
+  if(Array.isArray(meta))meta={value:meta}; // JFCustomWidgetUtils.extractMetadata returns the value list itself
   if(meta&&meta.widget_metadata)meta=meta.widget_metadata;
   if(meta&&Array.isArray(meta.value)&&meta.value.length){const first=meta.value[0],src=typeof first==="string"?first:(first.base64||first.url||first.link||first.value||"");
     try{if(String(src).startsWith("data:image")){applySaved(fromImageBin(atob(src.split(",")[1])));return;}
