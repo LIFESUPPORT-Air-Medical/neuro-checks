@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuro and circulation checks</title>
+<style>
+/* ---- PCR App Standards 6.5 shared CSS ---- */
+:root{
+  --ink:#1f2d3a; --muted:#5b6b78; --line:#c9d3dc; --head:#eef3f6; --side:#f7f9fb;
+  --accent:#1b5e7a; --ok:#2e7d4f; --okbg:#e8f5ec; --err:#b42318; --errbg:#fdecea;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent;color:var(--ink);
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:6px;background:#fff}
+table{border-collapse:separate;border-spacing:0;min-width:100%}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;vertical-align:top;background:#fff;text-align:left}
+thead th{background:var(--head);font-weight:600}
+.rowh{position:sticky;left:0;z-index:2;min-width:170px;width:170px;background:var(--side);box-shadow:1px 0 0 var(--line)}
+.col{min-width:146px;width:146px}
+input{font:inherit;color:inherit;width:100%;border:1px solid var(--line);border-radius:4px;padding:7px 8px;background:#fff;min-height:38px}
+input:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+select{font:inherit;font-size:13px;width:100%;padding:5px 6px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);min-height:32px}
+.btn{border:1px solid var(--accent);background:#fff;color:var(--accent);padding:8px 14px;min-height:40px;font-weight:600;border-radius:4px}
+.btn.quiet{border-color:var(--line);color:var(--muted)}
+.mini{border:1px solid var(--line);background:#fff;color:var(--accent);font-size:13px;padding:3px 8px;min-height:28px;border-radius:4px}
+.msg{font-size:12px;color:var(--err);font-weight:600;margin-top:4px}
+.need{background:var(--errbg) !important}
+.missing{border-color:var(--err) !important}
+.signed{background:var(--okbg) !important}
+.status{margin-top:8px;font-size:14px;color:var(--muted)}
+.status.bad{color:var(--err);font-weight:600}
+
+/* ---- Neuro and circulation checks only ---- */
+.msg:empty{display:none}
+tbody th{font-weight:600}
+th.rowh{z-index:3}
+thead th.rowh{background:var(--head)}
+.tzl{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:6px}
+select.tz{font-weight:600}
+.clock{font-size:12px;font-weight:600;color:var(--accent);margin-top:6px}
+.phone{font-size:12px;color:var(--muted);font-weight:400}
+.colhead{display:flex;justify-content:space-between;gap:4px;margin-bottom:6px}
+.mini.armed{border-color:var(--err);color:var(--err);font-weight:600}
+input.dt{font-size:14px;margin-top:4px}
+.hint{font-size:12px;color:var(--muted);font-weight:400;margin-top:4px}
+.recv{font-size:12px;color:var(--accent);font-weight:400}
+th.done{box-shadow:inset 0 3px 0 var(--ok)}
+.pair{display:flex;gap:4px}
+.pair>*{min-width:0}
+.amt{flex:0 0 42%}
+.unit{flex:1 1 58%}
+.half{flex:1 1 50%}
+.three{display:flex;gap:3px}
+.three select{padding:5px 3px}
+.total{font-size:12px;font-weight:600;margin-top:4px}
+input.init{text-align:center;font-weight:700;text-transform:uppercase}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:400;min-height:28px}
+.chk input,.none input{width:22px;height:22px;min-height:0;padding:0;margin:0}
+.namebox{font-weight:600;min-width:0}
+select.sub2{margin-top:4px}
+.limbopts{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;margin-top:2px}
+.rlab{display:flex;justify-content:space-between;align-items:flex-start;gap:4px}
+.rlab .mini{flex:0 0 auto}
+.none{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-weight:600;min-height:28px}
+.none small{font-weight:400;color:var(--muted);font-size:12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.preview{margin-top:10px;border:1px solid var(--line);border-radius:6px;background:#fff;padding:8px}
+.preview canvas{width:100%;height:auto;display:block}
+.preview canvas+canvas{margin-top:22px}
+.off{opacity:.5}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+"use strict";
+/* ---------- constants ---------- */
+const APP="Neuro and circulation checks", ITEM="Check";
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const pad=n=>String(n).padStart(2,"0");
+const OFFS=[];for(let m=-720;m<=840;m+=30)OFFS.push(m);
+const offLabel=m=>{const a=Math.abs(m);return "UTC"+(m<0?"−":"+")+pad(Math.floor(a/60))+":"+pad(a%60);};
+const phoneOff=()=>-new Date().getTimezoneOffset();
+const LIMBP=[["c","Colour",["Pink","Pale","Dusky","Mott","Cyan"]],["w","Warmth",["Warm","Cool","Cold","Hot"]],
+  ["m","Movement",["Full","Weak","None","UTA"]],["s","Sensation",["Int","Decr","Ting","Numb","UTA"]],
+  ["cr","Cap refill",["<2s","2–3s",">3s"]],["p","Pulse",["3+","2+","1+","D","0"]],
+  ["e","Edema",["None","Trace","1+","2+","3+","4+"]]];
+const GE=["4","3","2","1"],GV=["5","4","3","2","1","T"],GM=["6","5","4","3","2","1"];
+const PRE=[["B","Brisk"],["S","Sluggish"],["F","Fixed"],["C","Closed"]];
+const RASS=[["+4","Combative"],["+3","Very agitated"],["+2","Agitated"],["+1","Restless"],["0","Alert and calm"],["-1","Drowsy"],["-2","Light sedation"],["-3","Moderate sedation"],["-4","Deep sedation"],["-5","Unarousable"]];
+const BGU=["mmol/L","mg/dL"];
+const PAINMED=["Medication given","Patient declined medication"];
+const T_RE=/^([01]\d|2[0-3]):[0-5]\d$/, D_RE=/^\d{4}-\d{2}-\d{2}$/, NUM=/^\d+(\.\d+)?$/;
+
+/* ---------- state ---------- */
+const uid=()=>Math.random().toString(36).slice(2,9);
+const newCol=()=>({id:uid(),f:{}});
+const fresh=()=>({v:2,rec:null,recv:null,none:false,arms:true,legs:false,sides:["R","L"],hidden:[],custom:[],cols:[newCol()]});
+let S=fresh(), output="image", showPrev=true, armed=null, armT=null, armedRow=null, armRT=null, note="";
+const app=document.getElementById("app");
+const q=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fv=(c,k)=>String(c.f[k]??"").trim();
+const hasData=c=>Object.values(c.f).some(v=>String(v).trim()!=="");
+const colById=id=>S.cols.find(c=>c.id===id);
+const dataCols=()=>S.cols.filter(hasData);
+const sideTag=()=>S.sides.join("/"); // "R/L", "R" or "L"
+const sideData=sd=>S.cols.some(c=>Object.keys(c.f).some(k=>/^(arm|leg)\./.test(k)&&k.endsWith("."+sd)&&fv(c,k)));
+
+/* ---------- time ---------- */
+function toAbs(d,t,off){if(off==null||!D_RE.test(d||"")||!T_RE.test(t||""))return null;
+  const [y,m,dd]=d.split("-").map(Number),[h,mi]=t.split(":").map(Number);return Date.UTC(y,m-1,dd,h,mi)-off*60000;}
+function fromAbs(ms,off){const d=new Date(ms+off*60000);
+  return{date:`${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`,time:`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`};}
+const nowIn=off=>fromAbs(Date.now(),off);
+const fmtDate=d=>{if(!D_RE.test(d||""))return "";const [y,m,dd]=d.split("-");return `${+dd} ${MON[+m-1]} ${y}`;};
+const fmtShort=d=>{if(!D_RE.test(d||""))return "";const [,m,dd]=d.split("-");return `${+dd} ${MON[+m-1]}`;};
+const recL=()=>S.rec==null?"time zone not chosen":offLabel(S.rec);
+const recvL=()=>S.recv==null?"time zone not chosen":offLabel(S.recv);
+function recvFor(c){if(S.recv==null)return null;const a=toAbs(fv(c,"date"),fv(c,"time"),S.rec);return a==null?null:fromAbs(a,S.recv);}
+function setRec(nv){ // keep every entry at the same moment when the record zone changes (3.8)
+  if(S.rec!=null&&nv!=null&&nv!==S.rec)S.cols.forEach(c=>{const a=toAbs(fv(c,"date"),fv(c,"time"),S.rec);
+    if(a!=null){const n=fromAbs(a,nv);c.f.date=n.date;c.f.time=n.time;}});
+  S.rec=nv;}
+function sortCols(){const key=c=>{const d=fv(c,"date"),t=fv(c,"time");return D_RE.test(d)&&T_RE.test(t)?d+"T"+t:null;};
+  const done=S.cols.filter(key).sort((a,b)=>key(a).localeCompare(key(b))),rest=S.cols.filter(c=>!key(c));
+  const n=[...done,...rest],changed=n.some((c,i)=>c!==S.cols[i]);S.cols=n;return changed;}
+
+/* ---------- rows ---------- */
+function stdRows(){
+  const R=[{k:"gcs",l:"GCS"},{k:"pl",l:"Pupil L (mm)"},{k:"pr",l:"Pupil R (mm)"},{k:"rass",l:"RASS score"},
+    {k:"bg",l:"BGL"},{k:"pain",l:"Pain (0–10)"}];
+  [["arm","arms"],["leg","legs"]].forEach(([p,flag])=>{if(S[flag])LIMBP.forEach(([k,n,o])=>R.push({k:`${p}.${k}`,l:`${n} (${sideTag()} ${p})`,limb:1,o}));});
+  return R;}
+// every row on screen: standard rows the crew hasn't removed, then their custom rows
+function rows(){const R=stdRows().filter(r=>!S.hidden.includes(r.k));
+  S.custom.forEach(x=>R.push({k:x.id,l:x.name.trim()||"Custom row",cust:x}));return R;}
+const rowKeys=r=>r.k==="gcs"?["ge","gv","gm"]:(r.k==="pl"||r.k==="pr")?[r.k+"s",r.k+"r"]:r.k==="bg"?["bgv","bgu"]:r.k==="pain"?["pain","painm"]:r.limb?[r.k+".R",r.k+".L"]:[r.k];
+const rowHasData=r=>S.cols.some(c=>rowKeys(r).some(k=>fv(c,k)));
+const pdfRows=()=>rows().filter(r=>!r.cust||r.cust.name.trim()||rowHasData(r));
+function gcsTotal(c){const e=fv(c,"ge"),v=fv(c,"gv"),m=fv(c,"gm");if(!e||!v||!m)return "";return v==="T"?(+e+ +m)+"T":String(+e+ +v+ +m);}
+function cellVals(r,c){const v=x=>fv(c,x);
+  switch(r.k){
+    case"gcs":{const e=v("ge"),vv=v("gv"),m=v("gm");if(!e&&!vv&&!m)return{main:"",sub:""};return{main:gcsTotal(c),sub:`E${e||"?"} V${vv||"?"} M${m||"?"}`};}
+    case"pl":case"pr":{const s=v(r.k+"s"),re=v(r.k+"r");return{main:s?s+" mm":"",sub:re?(PRE.find(p=>p[0]===re)||[re,re])[1]:""};}
+    case"rass":return{main:v("rass"),sub:""};
+    case"bg":{const a=v("bgv");return{main:a?(a+" "+v("bgu")).trim():"",sub:""};}
+    case"pain":return{main:v("pain"),sub:v("painm")};
+  }
+  if(r.limb){const R=v(r.k+".R"),L=v(r.k+".L");
+    if(S.sides.length===1){const x=S.sides[0]==="R"?R:L;return{main:x,sub:""};}
+    return{main:R||L?`${R||"–"} / ${L||"–"}`:"",sub:""};}
+  if(r.cust)return{main:v(r.k),sub:""};
+  return{main:"",sub:""};}
+
+/* ---------- validation (sections 4 and 5) ---------- */
+function validate(){
+  const E={},st={},n={tz:0,date:0,time:0,future:0,gcs:0,num:0,size:0,unit:0,name:0,init:0};
+  if(!S.none&&S.rec==null){E["G|rec"]="Time zone required";n.tz++;}
+  if(!S.none&&S.recv==null){E["G|recv"]="Time zone required";n.tz++;}
+  if(S.none){S.cols.forEach(c=>st[c.id]="blank");}
+  else{const needName={};
+    S.cols.forEach(c=>{const id=c.id;if(!hasData(c)){st[id]="blank";return;}
+      let bad=0;const e=(k,m,t)=>{E[id+"|"+k]=m;n[t]++;bad++;};
+      const d=fv(c,"date"),t=fv(c,"time");
+      if(!d)e("date","Date required","date");
+      if(!t)e("time","Time required","time");else if(!T_RE.test(t))e("time","Use 24-hour HH:MM","time");
+      else{const a=toAbs(d,t,S.rec);if(a!=null&&a>Date.now()+300000)e("time","Can't be in the future","future");}
+      const g=["ge","gv","gm"].filter(k=>fv(c,k)).length;if(g&&g<3)e("gcs","E, V and M required","gcs");
+      ["pl","pr"].forEach(p=>{const s=fv(c,p+"s"),r=fv(c,p+"r");
+        if(s&&!NUM.test(s))e(p+"s","Numbers only","num");else if(s&&(+s<1||+s>9))e(p+"s","1 to 9 mm","num");else if(!s&&r)e(p+"s","Size required","size");});
+      const bv=fv(c,"bgv"),bu=fv(c,"bgu");
+      if(bv&&!NUM.test(bv))e("bgv","Numbers only","num");else if(!bv&&bu)e("bgv","Value required","num");
+      if(bv&&!bu)e("bgu","Unit required","unit");
+      S.custom.forEach(x=>{if(fv(c,x.id)&&!x.name.trim())needName[x.id]=true;});
+      if(!fv(c,"init"))e("init","Initials required","init");
+      st[id]=bad?"bad":"ok";});
+    Object.keys(needName).forEach(id=>{E["N|"+id]="Name required";n.name++;});}
+  const count=Object.values(n).reduce((a,b)=>a+b,0);
+  return{E,st,n,count};}
+function statusText(V){const n=V.n,p=[],pl=(x,a,b)=>x+" "+(x===1?a:b);
+  if(n.tz)p.push(pl(n.tz,"time zone is","time zones are")+" not chosen.");
+  if(n.date)p.push(pl(n.date,"time has","times have")+" no date.");
+  if(n.time)p.push(pl(n.time,"time is","times are")+" missing or not HH:MM.");
+  if(n.future)p.push(pl(n.future,"time is","times are")+" in the future.");
+  if(n.gcs)p.push(pl(n.gcs,"GCS is","GCS scores are")+" incomplete.");
+  if(n.num)p.push(pl(n.num,"value needs","values need")+" a valid number.");
+  if(n.size)p.push(pl(n.size,"pupil reaction has","pupil reactions have")+" no size.");
+  if(n.unit)p.push(pl(n.unit,"BGL has","BGLs have")+" no unit.");
+  if(n.name)p.push(pl(n.name,"custom row has","custom rows have")+" no name.");
+  if(n.init)p.push(pl(n.init,"time has","times have")+" no initials.");
+  if(note)p.unshift(note);
+  if(!p.length)return S.none?"No neuro or circulation checks.":dataCols().length?"All entries complete.":"No checks entered yet.";
+  return p.join(" ");}
+
+/* ---------- rendering ---------- */
+const msg=k=>`<div class="msg" data-m="${k}"></div>`;
+function opts(list,cur,ph){return `<option value="">${esc(ph)}</option>`+list.map(o=>{const [v,t]=Array.isArray(o)?o:[o,o];
+  return `<option value="${esc(v)}"${String(cur)===String(v)?" selected":""}>${esc(t)}</option>`;}).join("");}
+const tzOpts=v=>`<option value="">Select time zone…</option>`+OFFS.map(m=>`<option value="${m}"${v===m?" selected":""}>${offLabel(m)}</option>`).join("");
+const maxDate=()=>nowIn(S.rec??phoneOff()).date;
+
+function headCell(){return `<th class="rowh" scope="col">${ITEM}
+  <label class="tzl" for="tzrec">Record time zone (sending)</label><select id="tzrec" class="tz" data-k="G|rec">${tzOpts(S.rec)}</select>${msg("G|rec")}
+  <label class="tzl" for="tzrecv">Receiving facility time zone</label><select id="tzrecv" class="tz" data-k="G|recv">${tzOpts(S.recv)}</select>${msg("G|recv")}
+  <div class="clock" id="clock"></div><div class="phone" id="phone"></div></th>`;}
+function colHead(c,i){const id=c.id,a=armed===id;
+  return `<th class="col" data-col="${id}"><div class="colhead"><button type="button" class="mini" data-act="now" data-id="${id}">Now</button>
+  <button type="button" class="mini${a?" armed":""}" data-act="rm" data-id="${id}" aria-label="Remove time ${i+1}">${a?"Remove?":"×"}</button></div>
+  <input type="date" class="dt" data-k="${id}|date" value="${esc(fv(c,"date"))}" max="${maxDate()}" aria-label="Date, time ${i+1}">${msg(id+"|date")}
+  <input class="dt" data-k="${id}|time" value="${esc(fv(c,"time"))}" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" aria-label="Time (24-hour), time ${i+1}">${msg(id+"|time")}
+  <div data-hint="${id}"></div></th>`;}
+function cellHTML(r,c){const id=c.id,k=x=>`${id}|${x}`,v=x=>esc(fv(c,x));
+  switch(r.k){
+    case"gcs":return `<div class="three">${[["ge",GE,"E"],["gv",GV,"V"],["gm",GM,"M"]].map(([x,L,p])=>
+      `<select data-k="${k(x)}" aria-label="GCS ${p}">${opts(L.map(o=>[o,p+o]),fv(c,x),p)}</select>`).join("")}</div><div class="total" data-total="${id}"></div>${msg(k("gcs"))}`;
+    case"pl":case"pr":return `<div class="pair"><input class="amt" data-k="${k(r.k+"s")}" value="${v(r.k+"s")}" inputmode="decimal" aria-label="${r.l} size"><select class="unit" data-k="${k(r.k+"r")}" aria-label="${r.l} reaction">${opts(PRE.map(p=>[p[0],p[1]]),fv(c,r.k+"r"),"Reaction")}</select></div>${msg(k(r.k+"s"))}`;
+    case"rass":return `<select data-k="${k("rass")}" aria-label="RASS score">${opts(RASS.map(([a,b])=>[a,a+" "+b]),fv(c,"rass"),"–")}</select>`;
+    case"bg":return `<div class="pair"><input class="amt" data-k="${k("bgv")}" value="${v("bgv")}" inputmode="decimal" aria-label="BGL value"><select class="unit" data-k="${k("bgu")}" aria-label="BGL unit">${opts(BGU,fv(c,"bgu"),"Unit")}</select></div>${msg(k("bgv"))}${msg(k("bgu"))}`;
+    case"pain":return `<select data-k="${k("pain")}" aria-label="Pain 0 to 10">${opts(Array.from({length:11},(_,i)=>String(i)),fv(c,"pain"),"–")}</select><select class="sub2" data-k="${k("painm")}" aria-label="Pain medication">${opts(PAINMED,fv(c,"painm"),"Medication –")}</select>`;
+  }
+  if(r.limb)return `<div class="pair">${S.sides.map(s=>`<select class="half" data-k="${k(r.k+"."+s)}" aria-label="${r.l}, ${s==="R"?"right":"left"}">${opts(r.o,fv(c,r.k+"."+s),s)}</select>`).join("")}</div>`;
+  if(r.cust)return `<input data-k="${k(r.k)}" value="${v(r.k)}" aria-label="${esc(r.l)}">`;
+  return "";}
+
+function render(){
+  const ae=document.activeElement,fk=ae&&ae.dataset?ae.dataset.k:null;let ss=null,se=null;
+  try{if(fk&&typeof ae.selectionStart==="number"){ss=ae.selectionStart;se=ae.selectionEnd;}}catch(e){}
+  const sc0=q(".scroll"),sx=sc0?sc0.scrollLeft:0;
+  const any=S.cols.some(hasData),R=rows();
+  const pairData=p=>S.cols.some(c=>Object.keys(c.f).some(k=>k.startsWith(p+".")&&fv(c,k)));
+  let h=`<label class="none"><input type="checkbox" data-k="G|none"${S.none?" checked":""}${any&&!S.none?" disabled":""}> No neuro or circulation checks${any&&!S.none?" <small>(clear the entries to use this)</small>":""}</label>`;
+  if(S.none){h+=`<div class="btns"><button type="button" class="btn quiet" data-act="prev">${showPrev?"Hide preview":"Show preview"}</button></div>
+  <div class="status" id="status" role="status"></div><div class="preview" id="pv"${showPrev?"":" hidden"}></div>`;app.innerHTML=h;paint();return;}
+  h+=`<div class="scroll"><table><thead><tr>${headCell()}${S.cols.map(colHead).join("")}</tr></thead><tbody>`;
+  let limbHead=false;
+  R.forEach(r=>{
+    if(!limbHead&&(r.limb||r.cust)){limbHead=true;h+=limbGroup(pairData);}
+    const ar=armedRow===r.k,x=`<button type="button" class="mini${ar?" armed":""}" data-act="rmrow" data-row="${esc(r.k)}" aria-label="Remove row ${esc(r.l)}">${ar?"Remove?":"×"}</button>`;
+    const lab=r.cust?`<div class="rlab"><input class="namebox" data-k="N|${r.k}" value="${esc(r.cust.name)}" maxlength="40" placeholder="Row name" aria-label="Custom row name">${x}</div>${msg("N|"+r.k)}`
+      :`<div class="rlab"><span>${esc(r.l)}</span>${x}</div>`;
+    h+=`<tr><th class="rowh" scope="row">${lab}</th>${S.cols.map(c=>`<td class="col" data-col="${c.id}">${cellHTML(r,c)}</td>`).join("")}</tr>`;});
+  if(!limbHead)h+=limbGroup(pairData);
+  h+=`<tr><th class="rowh" scope="row">Caregiver initials</th>${S.cols.map(c=>`<td class="col" data-col="${c.id}"><input class="init" data-k="${c.id}|init" value="${esc(fv(c,"init"))}" maxlength="4" autocapitalize="characters" autocomplete="off" aria-label="Initials">${msg(c.id+"|init")}</td>`).join("")}</tr>`;
+  h+=`</tbody></table></div>
+  <div class="btns"><button type="button" class="btn" data-act="add">Add time</button>
+  <button type="button" class="btn" data-act="addrow">Add row</button>${S.hidden.length?`<button type="button" class="btn quiet" data-act="restore">Restore removed rows (${S.hidden.length})</button>`:""}<button type="button" class="btn quiet" data-act="sort">Sort by time</button>
+  <button type="button" class="btn quiet" data-act="prev">${showPrev?"Hide preview":"Show preview"}</button></div>
+  <div class="status" id="status" role="status"></div>
+  <div class="preview" id="pv"${showPrev?"":" hidden"}></div>`;
+  app.innerHTML=h;
+  const sc=q(".scroll");if(sc)sc.scrollLeft=sx;
+  if(fk){const el=q(`[data-k="${fk}"]`);if(el&&!el.disabled){el.focus({preventScroll:true});if(ss!=null)try{el.setSelectionRange(ss,se);}catch(e){}}}
+  paint();}
+function limbGroup(pairData){const dis=p=>pairData(p)?' disabled title="Has recorded checks"':"";
+  return `<tr><th class="rowh" scope="rowgroup">Limb checks (${sideTag()})
+    <div class="limbopts">${(()=>{const side=sd=>{const on=S.sides.includes(sd),lock=on&&(S.sides.length===1||sideData(sd));
+        return `<label class="chk"><input type="checkbox" data-k="G|side${sd}"${on?" checked":""}${lock?` disabled title="${S.sides.length===1?"At least one side is needed":"Has recorded checks"}"`:""}> ${sd==="R"?"Right":"Left"}</label>`;};
+      return `<label class="chk"><input type="checkbox" data-k="G|arms"${S.arms?" checked":""}${S.arms?dis("arm"):""}> Arms</label>${side("R")}
+      <label class="chk"><input type="checkbox" data-k="G|legs"${S.legs?" checked":""}${S.legs?dis("leg"):""}> Legs</label>${side("L")}`;})()}</div></th>
+    ${S.cols.map(c=>`<td class="col" data-col="${c.id}"></td>`).join("")}</tr>`;}
+
+function hintHTML(c){if(S.rec==null)return "";const a=toAbs(fv(c,"date"),fv(c,"time"),S.rec);if(a==null)return "";
+  const po=phoneOff(),p=fromAbs(a,po);let h=`<div class="hint">Phone ${p.time} (${offLabel(po)})</div>`;
+  if(S.recv!=null){const r=fromAbs(a,S.recv);h+=`<div class="recv">Receiving ${fmtShort(r.date)} ${r.time}</div>`;}return h;}
+function tick(){const c=q("#clock"),p=q("#phone");if(!c)return;const po=phoneOff();
+  c.textContent=S.rec==null?"Now: choose record time zone":`Now ${nowIn(S.rec).time} ${offLabel(S.rec)}`;
+  p.textContent=`Phone ${nowIn(po).time} (${offLabel(po)})`;}
+
+function paint(save=true){
+  const V=validate();
+  document.querySelectorAll("[data-k]").forEach(el=>{const e=!!V.E[el.dataset.k];el.classList.toggle("need",e);el.classList.toggle("missing",e);});
+  Object.keys(V.E).forEach(key=>{if(key.endsWith("|gcs")){const id=key.split("|")[0];
+    ["ge","gv","gm"].forEach(x=>{const el=q(`[data-k="${id}|${x}"]`);if(el&&!el.value)el.classList.add("need","missing");});}});
+  document.querySelectorAll("[data-m]").forEach(el=>{el.textContent=V.E[el.dataset.m]||"";});
+  document.querySelectorAll("[data-col]").forEach(el=>{const ok=V.st[el.dataset.col]==="ok";el.classList.toggle("signed",ok);if(el.tagName==="TH")el.classList.toggle("done",ok);});
+  S.cols.forEach(c=>{const hn=q(`[data-hint="${c.id}"]`);if(hn)hn.innerHTML=hintHTML(c);
+    const t=q(`[data-total="${c.id}"]`);if(t){const g=gcsTotal(c);t.textContent=g?"Total "+g:"";}});
+  const s=q("#status");if(s){s.textContent=statusText(V);s.classList.toggle("bad",V.count>0||!!note);}
+  tick();resize();if(save)schedule();
+  return V;}
+
+/* ---------- events ---------- */
+function onEdit(ev){const el=ev.target,k=el.dataset&&el.dataset.k;if(!k)return;
+  const i=k.indexOf("|"),id=k.slice(0,i),f=k.slice(i+1);
+  if(note&&ev.type==="input"){note="";}
+  if(id==="N"){const x=S.custom.find(c=>c.id===f);if(x){x.name=el.value;paint();}return;}
+  let v=el.type==="checkbox"?el.checked:el.value;
+  if(id==="G"){
+    if(f==="rec"||f==="recv"){if(ev.type!=="change")return;const nv=v===""?null:parseInt(v,10);if(f==="rec")setRec(nv);else S.recv=nv;note="";sortCols();render();return;}
+    if(f==="sideR"||f==="sideL"){if(ev.type!=="change")return;const sd=f.slice(4);S.sides=["R","L"].filter(x=>x===sd?v:S.sides.includes(x));if(!S.sides.length)S.sides=[sd];render();return;}
+    if(f==="arms"||f==="legs"||f==="none"){if(ev.type!=="change")return;S[f]=v;render();return;}
+    return;}
+  const c=colById(id);if(!c)return;
+  if(f==="time"&&ev.type==="input"){let t=v.replace(/\D/g,"").slice(0,4);if(t.length>2)t=t.slice(0,2)+":"+t.slice(2);if(t!==v)el.value=t;v=t;}
+  if(f==="init"){const u=v.toUpperCase().replace(/[^A-Z]/g,"").slice(0,4);if(u!==v)el.value=u;v=u;}
+  if(v==="")delete c.f[f];else c.f[f]=v;
+  paint();
+  if(ev.type==="change"&&(f==="date"||f==="time"))setTimeout(()=>{if(sortCols())render();},0);}
+document.addEventListener("input",onEdit);document.addEventListener("change",onEdit);
+document.addEventListener("click",ev=>{const b=ev.target.closest("[data-act]");if(!b)return;const a=b.dataset.act,id=b.dataset.id;
+  if(a==="now"){if(S.rec==null){note="Choose the record time zone before using Now.";paint(false);const s=q("#tzrec");if(s)s.focus();return;}
+    const c=colById(id);if(!c)return;const n=nowIn(S.rec);c.f.date=n.date;c.f.time=n.time;note="";sortCols();render();return;}
+  if(a==="rm"){clearTimeout(armT);if(armed===id){S.cols=S.cols.filter(c=>c.id!==id);armed=null;if(!S.cols.length)S.cols.push(newCol());}
+    else{armed=id;armT=setTimeout(()=>{armed=null;render();},3000);}render();return;}
+  if(a==="rmrow"){const rk=b.dataset.row,r=rows().find(x=>x.k===rk);if(!r)return;clearTimeout(armRT);
+    if(rowHasData(r)){armedRow=null;note=`Clear the values in "${r.l}" before removing the row.`;paint(false);return;}
+    if(armedRow===rk){armedRow=null;note="";if(r.cust)S.custom=S.custom.filter(x=>x.id!==rk);else S.hidden.push(rk);}
+    else{armedRow=rk;armRT=setTimeout(()=>{armedRow=null;render();},3000);}render();return;}
+  if(a==="addrow"){const nid="x"+uid();S.custom.push({id:nid,name:""});render();const nb=q(`[data-k="N|${nid}"]`);if(nb)nb.focus();return;}
+  if(a==="restore"){S.hidden=[];render();return;}
+  if(a==="add"){S.cols.push(newCol());render();const sc=q(".scroll");if(sc)sc.scrollLeft=sc.scrollWidth;return;}
+  if(a==="sort"){sortCols();render();return;}
+  if(a==="prev"){showPrev=!showPrev;render();return;}});
+
+/* ---------- PDF drawing (6.6 / section 7) ---------- */
+const FONT=(s,w)=>`${w||400} ${s}px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif`;
+function blocks(a,n){const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o;}
+function fit(x,t,w){t=String(t);if(x.measureText(t).width<=w)return t;while(t.length&&x.measureText(t+"…").width>w)t=t.slice(0,-1);return t+"…";}
+function wrap(x,t,w){const out=[];let line="";String(t).split(" ").forEach(word=>{const tr=line?line+" "+word:word;if(x.measureText(tr).width>w&&line){out.push(line);line=word;}else line=tr;});if(line)out.push(line);return out;}
+function drawBlocks(){ // one canvas per 6-time block, so a PDF page break can only fall between blocks (7.4)
+  const W=760,LW=170,CW=(W-LW)/6,HH=58,RH=36,RCH=54,TT=44,out=[];
+  const mk=h=>{const cv=document.createElement("canvas");cv.width=W*2;cv.height=h*2;const x=cv.getContext("2d");x.setTransform(2,0,0,2,0,0);
+    x.fillStyle="#fff";x.fillRect(0,0,W,h);x.textBaseline="alphabetic";out.push(cv);return x;};
+  const cx=i=>LW+i*CW+CW/2;
+  const lines=(x,top,heights)=>{let y=top;x.strokeStyle="#7a8792";x.lineWidth=1;x.beginPath();
+    heights.forEach(hh=>{x.moveTo(0,y+.5);x.lineTo(W,y+.5);y+=hh;});x.moveTo(0,y-.5);x.lineTo(W,y-.5);x.moveTo(.5,top);x.lineTo(.5,y);
+    for(let i=0;i<=6;i++){const vx=i===6?W-.5:LW+i*CW+.5;x.moveTo(vx,top);x.lineTo(vx,y);}x.stroke();};
+  if(S.none){ // grid frame with a single row, no time zone notes (MAR v29 pattern)
+    const x=mk(TT+HH+RH+2);x.font=FONT(16,600);x.fillStyle="#000";x.textAlign="left";x.fillText(APP,0,20);
+    let y=TT;x.fillStyle="#e9eef2";x.fillRect(0,y,W,HH);x.fillStyle="#000";x.font=FONT(13,600);x.fillText(ITEM,6,y+17);
+    x.font=FONT(12);x.fillStyle="#444";x.textAlign="center";x.fillText("No check times recorded",LW+(W-LW)/2,y+34);y+=HH;
+    x.textAlign="left";x.font=FONT(13,600);x.fillStyle="#000";x.fillText("Checks",6,y+23);x.font=FONT(13);x.fillText("No neuro or circulation checks.",LW+8,y+23);
+    x.strokeStyle="#7a8792";x.lineWidth=1;x.beginPath();[TT,TT+HH,TT+HH+RH].forEach(yy=>{x.moveTo(0,yy+.5);x.lineTo(W,yy+.5);});
+    [.5,LW+.5,W-.5].forEach(vx=>{x.moveTo(vx,TT);x.lineTo(vx,TT+HH+RH+.5);});x.stroke();return out;}
+  const R=pdfRows(),B=blocks(dataCols(),6);if(!B.length)B.push([]);
+  const gridH=HH+(R.length+1)*RH+RCH;
+  B.forEach((blk,bi)=>{const head=bi===0?TT:0,x=mk(head+18+gridH+2);
+    if(bi===0){x.font=FONT(16,600);x.fillStyle="#000";x.textAlign="left";x.fillText(`${APP} (times ${recL()})`,0,20);
+      x.font=FONT(12);x.fillStyle="#1b5e7a";x.textAlign="right";x.fillText(`Receiving facility: ${recvL()}`,W,20);}
+    let y=head;x.textAlign="left";x.font=FONT(12);x.fillStyle="#444";x.fillText(`Times ${bi*6+1}–${bi*6+6}`,0,y+12);y+=18;
+    const top=y;
+    x.fillStyle="#e9eef2";x.fillRect(0,y,W,HH);
+    x.fillStyle="#000";x.font=FONT(13,600);x.fillText(ITEM,6,y+17);
+    x.font=FONT(11);x.fillStyle="#444";wrap(x,`Time given in sending time zone: ${recL()}`,LW-12).slice(0,2).forEach((l,i)=>x.fillText(l,6,y+33+i*13));
+    x.textAlign="center";blk.forEach((c,i)=>{x.fillStyle="#000";x.font=FONT(12);x.fillText(fmtDate(fv(c,"date")),cx(i),y+25);x.font=FONT(13,600);x.fillText(fv(c,"time"),cx(i),y+43);});
+    y+=HH;
+    R.forEach(r=>{x.textAlign="left";x.font=FONT(13);x.fillStyle="#000";x.fillText(fit(x,r.l,LW-12),6,y+23);
+      x.textAlign="center";blk.forEach((c,i)=>{const v=cellVals(r,c);x.fillStyle="#000";x.font=FONT(13);
+        if(v.sub){x.fillText(fit(x,v.main,CW-8),cx(i),y+16);x.font=FONT(11);x.fillStyle="#555";x.fillText(fit(x,v.sub,CW-8),cx(i),y+30);}
+        else if(v.main)x.fillText(fit(x,v.main,CW-8),cx(i),y+23);});
+      y+=RH;});
+    x.fillStyle="#f4f6f8";x.fillRect(0,y,W,RH);x.fillStyle="#000";x.font=FONT(13,700);x.textAlign="left";x.fillText("Caregiver initials",6,y+23);
+    x.textAlign="center";blk.forEach((c,i)=>x.fillText(fv(c,"init"),cx(i),y+23));y+=RH;
+    x.fillStyle="#eef5f8";x.fillRect(0,y,W,RCH);x.fillStyle="#1b5e7a";x.textAlign="left";x.font=FONT(13);
+    x.fillText("Receiving Facility",6,y+18);x.fillText("Date and Time",6,y+33);x.font=FONT(11);x.fillText(recvL(),6,y+47);
+    x.textAlign="center";blk.forEach((c,i)=>{const r=recvFor(c);if(!r)return;x.font=FONT(12);x.fillText(fmtDate(r.date),cx(i),y+24);x.font=FONT(13,600);x.fillText(r.time,cx(i),y+41);});
+    lines(x,top,[HH,...R.map(()=>RH),RH,RCH]);});
+  return out;}
+
+/* ---------- output modes (section 7) ---------- */
+const b64e=s=>btoa(unescape(encodeURIComponent(s))), b64d=s=>decodeURIComponent(escape(atob(s)));
+const payload=()=>"LSN-DATA:"+b64e(JSON.stringify(S));
+function textOut(){if(S.none)return "No neuro or circulation checks.";
+  const L=[APP,`Record time zone (sending): ${recL()}`,`Receiving facility time zone: ${recvL()}`];
+  const R=pdfRows();L.push("Items: "+R.map(r=>r.l).join(", "));
+  dataCols().forEach((c,i)=>{const r=recvFor(c);L.push("");
+    L.push(`Time ${i+1}: ${fmtDate(fv(c,"date"))} ${fv(c,"time")} (${recL()})   Initials: ${fv(c,"init")}   Receiving: ${r?fmtDate(r.date)+" "+r.time+" ("+recvL()+")":"–"}`);
+    R.forEach(row=>{const v=cellVals(row,c);if(v.main||v.sub)L.push(`    ${row.l}: ${[v.main,v.sub].filter(Boolean).join(" ")}`);});});
+  return L.join("\n");}
+function htmlOut(){if(S.none)return `<p><b>${esc(APP)}</b></p><p>No neuro or circulation checks.</p>`;
+  let h=`<p><b>${esc(APP)} (times ${recL()})</b><br>Receiving facility time zone: ${recvL()}</p>`;
+  const R=pdfRows(),td=x=>`<td width="13%">${x}</td>`,padTo=(a,f)=>Array.from({length:6},(_,i)=>a[i]?f(a[i]):td("")).join("");
+  blocks(dataCols(),6).forEach((B,bi)=>{
+    h+=`<p>Times ${bi*6+1}–${bi*6+6}</p><table border="1" cellpadding="4" cellspacing="0" width="100%">`;
+    h+=`<tr><td width="22%"><b>${ITEM}</b><br>Time given in sending time zone: ${recL()}</td>${padTo(B,c=>td(`${fmtDate(fv(c,"date"))}<br><b>${fv(c,"time")}</b>`))}</tr>`;
+    R.forEach(r=>{h+=`<tr><td width="22%"><b>${esc(r.l)}</b></td>${padTo(B,c=>{const v=cellVals(r,c);return td(esc(v.main)+(v.sub?"<br>"+esc(v.sub):""));})}</tr>`;});
+    h+=`<tr><td width="22%"><b>Caregiver initials</b></td>${padTo(B,c=>td(`<b>${esc(fv(c,"init"))}</b>`))}</tr>`;
+    h+=`<tr><td width="22%"><b>Receiving Facility Date and Time</b><br>${recvL()}</td>${padTo(B,c=>{const r=recvFor(c);return td(r?`${fmtDate(r.date)}<br>${r.time}`:"");})}</tr></table>`;});
+  return h;}
+const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(str){let c=0xFFFFFFFF;for(let i=0;i<str.length;i++)c=CRC[(c^str.charCodeAt(i))&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+const u32=n=>String.fromCharCode(n>>>24&255,n>>>16&255,n>>>8&255,n&255);
+function pngWithData(url,text){const bin=atob(url.split(",")[1]),body="tEXt"+"LSN\0"+text; // insert after the 33-byte signature + IHDR
+  return "data:image/png;base64,"+btoa(bin.slice(0,33)+u32(body.length-4)+body+u32(crc32(body))+bin.slice(33));}
+function pngData(bin){let i=8;while(i+8<=bin.length){const len=(bin.charCodeAt(i)<<24|bin.charCodeAt(i+1)<<16|bin.charCodeAt(i+2)<<8|bin.charCodeAt(i+3))>>>0,type=bin.slice(i+4,i+8);
+    if(type==="tEXt"){const d=bin.slice(i+8,i+8+len);if(d.startsWith("LSN\0"))return d.slice(4);}if(type==="IEND")break;i+=12+len;}return "";}
+function jpegData(b){let i=2,out="";while(i+4<b.length&&b.charCodeAt(i)===0xFF){const m=b.charCodeAt(i+1);if(m===0xDA)break;const len=(b.charCodeAt(i+2)<<8)|b.charCodeAt(i+3);
+    if(m===0xFE)out+=b.slice(i+4,i+2+len);i+=2+len;}return out;} // version 1 saves
+function imageItems(){const cvs=drawBlocks();
+  return cvs.map((cv,i)=>{let url=cv.toDataURL("image/png");if(i===0)url=pngWithData(url,payload());
+    return{name:S.none?"NEURO_none.png":`NEURO_times_${i*6+1}-${i*6+6}.png`,base64:url};});}
+function imageOut(){const items=imageItems(),U=window.JFCustomWidgetUtils;let m=null;
+  try{if(U&&typeof U.buildMetadata==="function")m=U.buildMetadata("imagelinks",items);}catch(e){}
+  if(!m)m={widget_metadata:{type:"imagelinks",value:items}};
+  return typeof m==="string"?m:JSON.stringify(m);}
+function buildValue(){
+  if(output==="image")return imageOut();
+  if(output==="html")return htmlOut()+`<!--${payload()}-->`;
+  return textOut()+"\n\n"+payload();}
+function applySaved(src){const m=String(src||"").match(/LSN-DATA:([A-Za-z0-9+/=]+)/);if(!m)return false;
+  try{const s=JSON.parse(b64d(m[1]));if(!s||!Array.isArray(s.cols))return false;const f=fresh();S=Object.assign(f,s);
+    if(!Array.isArray(S.hidden))S.hidden=[];if(!Array.isArray(S.sides)||!S.sides.length)S.sides=["R","L"];if(!Array.isArray(S.custom))S.custom=[];
+    if(Array.isArray(s.on)){[0,1].forEach(i=>{const id="o"+i;if((s.on[i]||"").trim()||S.cols.some(c=>c.f&&String(c.f[id]||"").trim()))S.custom.push({id,name:s.on[i]||""});});delete S.on;}
+    if(!S.cols.length)S.cols.push(newCol());S.cols.forEach(c=>{c.f=c.f||{};});sortCols();return true;}catch(e){return false;}}
+function fromImageBin(bin){return bin.startsWith("\x89PNG")?pngData(bin):jpegData(bin);}
+async function restore(v){if(!v)return;
+  let meta=null;const U=window.JFCustomWidgetUtils;
+  try{if(U&&typeof U.hasMetadata==="function"&&U.hasMetadata(v))meta=U.extractMetadata(v);}catch(e){}
+  if(!meta){try{const o=typeof v==="string"?JSON.parse(v):v;if(o&&o.widget_metadata)meta=o.widget_metadata;else if(o&&o.type==="imagelinks")meta=o;}catch(e){}}
+  if(meta&&meta.widget_metadata)meta=meta.widget_metadata;
+  if(meta&&Array.isArray(meta.value)&&meta.value.length){const first=meta.value[0],src=typeof first==="string"?first:(first.base64||first.url||first.link||first.value||"");
+    try{if(String(src).startsWith("data:image")){applySaved(fromImageBin(atob(src.split(",")[1])));return;}
+      if(/^https?:/i.test(src)){const r=await fetch(src),buf=new Uint8Array(await r.arrayBuffer());let b="";for(let i=0;i<buf.length;i+=8192)b+=String.fromCharCode.apply(null,buf.subarray(i,i+8192));applySaved(fromImageBin(b));}}catch(e){}
+    return;}
+  if(typeof v!=="string")return;
+  if(v.startsWith("data:image")){try{applySaved(fromImageBin(atob(v.split(",")[1])));}catch(e){}return;}
+  applySaved(v);}
+
+/* ---------- Jotform ---------- */
+const JF=()=>window.JFCustomWidget;
+let saveT;function schedule(){clearTimeout(saveT);saveT=setTimeout(()=>{const pv=q("#pv");
+  if(pv&&showPrev){pv.innerHTML="";drawBlocks().forEach((cv,i)=>{cv.setAttribute("aria-label","PDF preview, part "+(i+1));pv.appendChild(cv);});}
+  if(JF())try{JF().sendData({value:buildValue()});}catch(e){}resize();},350);}
+let rT;function resize(){clearTimeout(rT);rT=setTimeout(()=>{if(JF())try{JF().requestFrameResize({height:document.documentElement.scrollHeight+16});}catch(e){}},40);}
+function boot(){const J=JF();if(!J)return;
+  J.subscribe("ready",async function(d){try{const o=String(J.getWidgetSetting("output")||"image").toLowerCase().trim();output=["text","html","image"].includes(o)?o:"image";}catch(e){}
+    await restore(d&&d.value);render();});
+  J.subscribe("submit",function(){const V=paint(false);J.sendSubmit({valid:V.count===0,value:buildValue()});});}
+setInterval(()=>paint(false),30000);
+render();
+/* widget library: local copy first, Jotform CDN as fallback (2.3) */
+(function(){const s=document.createElement("script");s.src="JotFormCustomWidget.min.js";s.onload=boot;
+  s.onerror=function(){const c=document.createElement("script");c.src="https://js.jotform.com/JotFormCustomWidget.min.js";c.onload=boot;document.head.appendChild(c);};
+  document.head.appendChild(s);})();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>
